@@ -527,8 +527,339 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
     return path;
 }
 
+// ---------- D* Lite ----------
+
+// heap ordered by a two-part key [k1, k2]
+class KeyHeap {
+    constructor() {
+        this.heap = [];
+    }
+
+    static less(a, b) {
+        return a.k1 < b.k1 || (a.k1 === b.k1 && a.k2 < b.k2);
+    }
+
+    push(item) {
+        const heap = this.heap;
+        heap.push(item);
+        let i = heap.length - 1;
+        while (i > 0) {
+            const p = (i - 1) >> 1;
+            if (!KeyHeap.less(heap[i], heap[p])) break;
+            [heap[i], heap[p]] = [heap[p], heap[i]];
+            i = p;
+        }
+    }
+
+    peek() {
+        return this.heap.length ? this.heap[0] : null;
+    }
+
+    pop() {
+        const heap = this.heap;
+        if (heap.length === 0) return null;
+        const top = heap[0];
+        const last = heap.pop();
+        if (heap.length > 0) {
+            heap[0] = last;
+            let i = 0;
+            while (true) {
+                const l = 2 * i + 1;
+                const r = 2 * i + 2;
+                let s = i;
+                if (l < heap.length && KeyHeap.less(heap[l], heap[s])) s = l;
+                if (r < heap.length && KeyHeap.less(heap[r], heap[s])) s = r;
+                if (s === i) break;
+                [heap[i], heap[s]] = [heap[s], heap[i]];
+                i = s;
+            }
+        }
+        return top;
+    }
+
+    get length() {
+        return this.heap.length;
+    }
+}
+
+async function dStarLite(
+    canvas, grid, drawCell,
+    start = { row: 0, col: 0 },
+    finish = { row: grid.length - 1, col: grid[0].length - 1 },
+    options = {}
+) {
+    const {
+        sensor = 5,          // how far the agent can see (in cells)
+        hideWalls = true,    // white noise: walls start hidden
+        rockslides = 0,      // perlin: hidden blocks placed on the planned route
+        blockRadius = 2      // size of each rockslide (2 = 5x5 block)
+    } = options;
+
+    const rows = grid.length;
+    const cols = grid[0].length;
+    if (!rows || !cols) return null;
+
+    const N = rows * cols;
+    const R = Math.max(1, sensor);
+
+    const rowOf = i => Math.floor(i / cols);
+    const colOf = i => i % cols;
+    const heuristic = (a, b) =>
+        Math.abs(rowOf(a) - rowOf(b)) + Math.abs(colOf(a) - colOf(b));
+
+    const goal = finish.row * cols + finish.col;
+    let agent = start.row * cols + start.col;
+    let last = agent;
+
+    // known[i] = what the agent BELIEVES the cost of entering cell i is
+    // hidden     = cells that are secretly blocked until the agent sees them
+    const known = new Float64Array(N);
+    const hidden = new Set();
+
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            const i = r * cols + c;
+            const w = grid[r][c].weight;
+            if (w === Infinity) {
+                if (hideWalls) {
+                    hidden.add(i);
+                    known[i] = 1;                       // agent assumes it's free
+                    drawCell(canvas, r, c, "white");    // fog: hide the wall
+                } else {
+                    known[i] = Infinity;                // visible obstacle (lake)
+                }
+            } else {
+                known[i] = w;
+            }
+        }
+    }
+
+    const g = new Float64Array(N).fill(Infinity);
+    const rhs = new Float64Array(N).fill(Infinity);
+    const inQ = new Uint8Array(N);
+    const ver = new Int32Array(N);
+    const revealed = new Uint8Array(N);
+    const walked = new Set();
+    const heap = new KeyHeap();
+
+    let km = 0;
+    let expanded = 0;
+    let replans = 0;
+    let ticks = 0;
+    let color = "#646fe6";
+
+    const neighbors = i => {
+        const r = rowOf(i), c = colOf(i), out = [];
+        if (r > 0) out.push(i - cols);
+        if (r < rows - 1) out.push(i + cols);
+        if (c > 0) out.push(i - 1);
+        if (c < cols - 1) out.push(i + 1);
+        return out;
+    };
+
+    const keyOf = i => {
+        const m = Math.min(g[i], rhs[i]);
+        return [m + heuristic(agent, i) + km, m];
+    };
+
+    const enqueue = i => {
+        const [k1, k2] = keyOf(i);
+        inQ[i] = 1;
+        heap.push({ i, k1, k2, v: ++ver[i] });
+    };
+
+    // skip heap entries that were superseded or removed
+    const topValid = () => {
+        while (heap.length > 0) {
+            const e = heap.peek();
+            if (inQ[e.i] && ver[e.i] === e.v) return e;
+            heap.pop();
+        }
+        return null;
+    };
+
+    const updateVertex = i => {
+        if (i !== goal) {
+            let best = Infinity;
+            for (const v of neighbors(i)) {
+                best = Math.min(best, known[v] + g[v]);
+            }
+            rhs[i] = best;
+        }
+        inQ[i] = 0;
+        if (g[i] !== rhs[i]) enqueue(i);
+    };
+
+    // look around the agent and reveal hidden obstacles
+    const sense = () => {
+        const changed = [];
+        const ar = rowOf(agent), ac = colOf(agent);
+        for (let dr = -R; dr <= R; dr++) {
+            for (let dc = -R; dc <= R; dc++) {
+                if (dr * dr + dc * dc > R * R) continue;
+                const r = ar + dr, c = ac + dc;
+                if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+                const i = r * cols + c;
+                if (revealed[i] || !hidden.has(i)) continue;
+                revealed[i] = 1;
+                known[i] = Infinity;
+                changed.push(i);
+                drawCell(canvas, r, c, "black");
+            }
+        }
+        return changed;
+    };
+
+    // returns true if the run should stop
+    const tick = async () => {
+        ticks++;
+        if (ticks % batchSize === 0) {
+            if (window.stopAlgorithm) return true;
+            await nextFrame();
+        }
+        return false;
+    };
+
+    async function computeShortestPath() {
+        while (true) {
+            const top = topValid();
+            if (!top) break;
+
+            const [s1, s2] = keyOf(agent);
+            const startInconsistent = rhs[agent] !== g[agent];
+            const topBeforeStart = top.k1 < s1 || (top.k1 === s1 && top.k2 < s2);
+            if (!startInconsistent && !topBeforeStart) break;
+
+            heap.pop();
+            const u = top.i;
+            inQ[u] = 0;
+
+            const [n1, n2] = keyOf(u);
+            if (top.k1 < n1 || (top.k1 === n1 && top.k2 < n2)) {
+                // key is outdated (the agent moved): put it back with the new key
+                enqueue(u);
+            } else if (g[u] > rhs[u]) {
+                g[u] = rhs[u];
+                expanded++;
+                if (!walked.has(u) && known[u] !== Infinity) {
+                    drawCell(canvas, rowOf(u), colOf(u), color);
+                }
+                for (const p of neighbors(u)) updateVertex(p);
+            } else {
+                g[u] = Infinity;
+                expanded++;
+                updateVertex(u);
+                for (const p of neighbors(u)) updateVertex(p);
+            }
+
+            if (await tick()) return false;
+        }
+        return true;
+    }
+
+    // best neighbor to step to (cheapest known cost-to-goal)
+    const bestNext = i => {
+        let best = -1, bestVal = Infinity;
+        for (const v of neighbors(i)) {
+            if (known[v] === Infinity) continue;
+            const val = known[v] + g[v];
+            if (val < bestVal) {
+                bestVal = val;
+                best = v;
+            }
+        }
+        return best;
+    };
+
+    // ---- initial plan (D* Lite searches backward: goal -> agent) ----
+    sense();
+    rhs[goal] = 0;
+    enqueue(goal);
+    if (!(await computeShortestPath())) return;
+
+    // ---- perlin mode: hide rockslides on the route the agent just planned ----
+    if (rockslides > 0 && g[agent] !== Infinity) {
+        const route = [];
+        let cur = agent;
+        for (let s = 0; s < N && cur !== goal; s++) {
+            const nxt = bestNext(cur);
+            if (nxt === -1) break;
+            route.push(nxt);
+            cur = nxt;
+        }
+        const lo = R + 3;
+        const hi = route.length - 3;
+        if (hi > lo) {
+            for (let k = 1; k <= rockslides; k++) {
+                const center = route[Math.floor(lo + ((hi - lo) * k) / (rockslides + 1))];
+                for (let dr = -blockRadius; dr <= blockRadius; dr++) {
+                    for (let dc = -blockRadius; dc <= blockRadius; dc++) {
+                        const r = rowOf(center) + dr, c = colOf(center) + dc;
+                        if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+                        const i = r * cols + c;
+                        if (i === goal || i === agent) continue;
+                        if (grid[r][c].weight === Infinity) continue;   // already water/wall
+                        hidden.add(i);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- walk, sense, repair ----
+    const path = [{ row: rowOf(agent), col: colOf(agent) }];
+    walked.add(agent);
+    let cost = 0;
+
+    while (agent !== goal) {
+        const next = bestNext(agent);
+
+        if (next === -1 || g[agent] === Infinity) {
+            window.reportStats?.(canvas, {
+                explored: expanded,
+                cost: "-",
+                length: "-",
+                status: `No path (${replans} replans)`
+            });
+            return null;
+        }
+
+        agent = next;
+        walked.add(agent);
+        cost += grid[rowOf(agent)][colOf(agent)].weight;
+        path.push({ row: rowOf(agent), col: colOf(agent) });
+        drawCell(canvas, rowOf(agent), colOf(agent), "orange");
+
+        const changed = sense();
+        if (changed.length > 0) {
+            replans++;
+            km += heuristic(last, agent);
+            last = agent;
+            color = `hsl(${(replans * 67 + 200) % 360} 85% 60%)`;   // new color per replan
+
+            for (const x of changed) {
+                updateVertex(x);
+                for (const p of neighbors(x)) updateVertex(p);
+            }
+            if (!(await computeShortestPath())) return;
+        }
+
+        if (await tick()) return;
+    }
+
+    window.reportStats?.(canvas, {
+        explored: expanded,
+        cost,
+        length: path.length,
+        status: `Done (${replans} replans)`
+    });
+
+    return path;
+}
+
 export {
     bfs,
     dijkstra,
-    A_star
+    A_star,
+    dStarLite
 };

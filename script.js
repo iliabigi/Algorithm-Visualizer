@@ -26,7 +26,7 @@ const runInfo = [];          // runInfo[i] = { run, algo } for allCanvases[i]
 let runCounter = 0;
 
 
-const algorithmsList = ["A*", "Weighted A*", "BFS", "Dijkstra"];
+const algorithmsList = ["A*", "Weighted A*", "D* Lite", "Dijkstra", "BFS"];
 window.stopAlgorithm = false;
 
 
@@ -250,6 +250,17 @@ function handleStartButton() {
                     algorithms.dijkstra(allCanvases[i], grid, drawCell);
                 }
                 break;
+
+            case "D* Lite": {
+                const s = hasStart ? { ...start } : undefined;
+                const f = (hasStart && hasFinish) ? { ...finish } : undefined;
+                algorithms.dStarLite(allCanvases[i], grid, drawCell, s, f, {
+                    sensor: 5,
+                    hideWalls: !isPerlin,
+                    rockslides: isPerlin ? 3 : 0
+                });
+                break;
+            }
         }
     }
 
