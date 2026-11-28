@@ -25,37 +25,6 @@ const scoreHistory = [];     // every finished run, in order
 const runInfo = [];          // runInfo[i] = { run, algo } for allCanvases[i]
 let runCounter = 0;
 
-function renderScoreboard() {
-    scoreBody.innerHTML = "";
-    scoreHistory.forEach((r, idx) => {
-        const tr = document.createElement("tr");
-        if (idx === 0 || scoreHistory[idx - 1].run !== r.run) {
-            tr.classList.add("runStart");      // separator line between runs
-        }
-        [r.run, r.algo, r.explored, r.cost, r.length, r.status].forEach(val => {
-            const td = document.createElement("td");
-            td.textContent = val;
-            tr.appendChild(td);
-        });
-        scoreBody.appendChild(tr);
-    });
-    // hidden until at least one run has finished
-    scoreboard.classList.toggle("show", scoreHistory.length > 0);
-}
-
-function clearScoreboard() {
-    scoreHistory.length = 0;
-    renderScoreboard();
-}
-
-// called by the algorithms when they finish
-window.reportStats = (cv, stats) => {
-    const i = allCanvases.indexOf(cv);
-    const info = runInfo[i];
-    if (i === -1 || !info) return;
-    scoreHistory.push({ run: info.run, algo: info.algo, ...stats });
-    renderScoreboard();
-};
 
 const algorithmsList = ["A*", "Weighted A*", "BFS", "Dijkstra"];
 window.stopAlgorithm = false;
@@ -225,7 +194,6 @@ function initCopy(canvas, grid) {
 }
 
 function handleStartButton() {
-    clearScoreboard();
     console.log(start);
     console.log(finish);
     
@@ -304,6 +272,7 @@ function clearCanvas(canvas) {
 }
 
 function handleRegenerateButton() {
+    clearScoreboard();
     grid = [];
     window.stopAlgorithm = true;
     (isPerlin) ? initPerlinNoise(canvas) : initWhiteNoise(canvas);
@@ -316,6 +285,42 @@ function handleRegenerateButton() {
     hasStart = false;
     hasFinish = false;
 }
+
+function renderScoreboard() {
+    scoreBody.innerHTML = "";
+    scoreHistory.forEach((r, idx) => {
+        const tr = document.createElement("tr");
+        if (idx === 0 || scoreHistory[idx - 1].run !== r.run) {
+            tr.classList.add("runStart");      // separator line between runs
+        }
+        [r.run, r.algo, r.explored, r.cost, r.length, r.status].forEach(val => {
+            const td = document.createElement("td");
+            td.textContent = val;
+            tr.appendChild(td);
+        });
+        scoreBody.appendChild(tr);
+    });
+    // hidden until at least one run has finished
+    scoreboard.classList.toggle("show", scoreHistory.length > 0);
+}
+
+function clearScoreboard() {
+    scoreHistory.length = 0;
+    runCounter = 0;
+    renderScoreboard();
+}
+
+
+// called by the algorithms when they finish
+window.reportStats = (cv, stats) => {
+    const i = allCanvases.indexOf(cv);
+    const info = runInfo[i];
+    if (i === -1 || !info) return;
+    scoreHistory.push({ run: info.run, algo: info.algo, ...stats });
+    renderScoreboard();
+};
+
+
 
 canvas.addEventListener("click", e => {
     if (hasStart === false && hasFinish === false) {
@@ -359,6 +364,7 @@ canvas.addEventListener("click", e => {
 })
 
 canvasSize.addEventListener("input", e => {
+    clearScoreboard();
     const size = Number(canvasSize.value);
     canvas.height = size;
     canvas.width = size;
@@ -394,7 +400,6 @@ cellSize.addEventListener("change", e => {
 })
 
 canvasSize.addEventListener("keydown", e => {
-    clearScoreboard();
     if (e.key === "Enter") {
         canvasSize.blur();
     }
