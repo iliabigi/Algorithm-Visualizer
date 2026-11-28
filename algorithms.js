@@ -7,6 +7,8 @@ const speed1 = document.querySelector('[data-speed="1"]');
 const speed2 = document.querySelector('[data-speed="2"]');
 const speed5 = document.querySelector('[data-speed="5"]');
 const speed15 = document.querySelector('[data-speed="15"]');
+const speed50 = document.querySelector('[data-speed="50"]');
+const speed200 = document.querySelector('[data-speed="200"]');
 
 let batchSize = 5;
 
@@ -26,6 +28,14 @@ speed15.addEventListener("click", e => {
     batchSize = 15;
 })
 
+speed50.addEventListener("click", e => {
+    batchSize = 50;
+})
+
+speed200.addEventListener("click", e => {
+    batchSize = 200;
+})
+
 document.addEventListener("keydown", e => {
     if (e.key === "1") {
         batchSize = 1;
@@ -38,6 +48,12 @@ document.addEventListener("keydown", e => {
     } 
     if (e.key === "4") {
         batchSize = 15;
+    }
+    if (e.key === "5") {
+        batchSize = 50;
+    }
+    if (e.key === "6") {
+        batchSize = 200;
     }
 })
 
