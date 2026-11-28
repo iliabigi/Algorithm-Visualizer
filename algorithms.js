@@ -168,7 +168,7 @@ async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = {
 
             const neighbor = grid[newRow][newCol];
 
-            if (neighbor.value === 1 || visited[newRow][newCol]) {
+            if (neighbor.weight === Infinity || visited[newRow][newCol]) {
                 continue;
             }
 
