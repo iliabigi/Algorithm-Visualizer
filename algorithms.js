@@ -229,6 +229,8 @@ async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = {
         await nextFrame();
     }
 
+    window.drawSmoothed?.(canvas, path);
+
     const cost = path.slice(1).reduce((sum, c) => sum + grid[c.row][c.col].weight, 0);
     window.reportStats?.(canvas, { explored: head, cost, length: path.length, status: "Done" });
 
@@ -383,6 +385,8 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
         await nextFrame();
     }
 
+    window.drawSmoothed?.(canvas, path);
+
     window.reportStats?.(canvas, {
         explored: processed,
         cost: distances[finish.row][finish.col],
@@ -529,6 +533,8 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
         drawCell(canvas, cell.row, cell.col, "orange");
         await nextFrame();
     }
+
+    window.drawSmoothed?.(canvas, path);
 
     window.reportStats?.(canvas, {
         explored: processed,
@@ -850,6 +856,8 @@ async function dStarLite(
         if (await tick()) return;
     }
 
+    window.drawSmoothed?.(canvas, path);
+
     window.reportStats?.(canvas, {
         explored: expanded,
         cost,
@@ -1073,6 +1081,8 @@ async function aStarReplan(
 
         if (await tick()) return;
     }
+
+    window.drawSmoothed?.(canvas, path);
 
     window.reportStats?.(canvas, {
         explored: expanded,

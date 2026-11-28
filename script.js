@@ -52,6 +52,8 @@ let hasFinish = false;
 
 let isPerlin = false;
 
+let smoothing = true;   // toggle with Shift+M
+
 
 class Map {
     constructor(canvas, x, y, seed) {
@@ -376,6 +378,81 @@ function clearScoreboard() {
     renderScoreboard();
 }
 
+// cost of walking a straight line from a to b (Infinity if it hits a wall/water)
+function lineCost(a, b) {
+    let r = a.row, c = a.col;
+    const dr = Math.abs(b.row - r), dc = Math.abs(b.col - c);
+    const sr = r < b.row ? 1 : -1, sc = c < b.col ? 1 : -1;
+    let err = dc - dr;
+    let sum = 0, n = 0;
+
+    while (r !== b.row || c !== b.col) {
+        const pr = r, pc = c;
+        const e2 = 2 * err;
+        if (e2 > -dr) { err -= dr; c += sc; }
+        if (e2 < dc)  { err += dc; r += sr; }
+
+        if (grid[r][c].weight === Infinity) return Infinity;
+        // don't squeeze diagonally between two blocked cells
+        if (r !== pr && c !== pc &&
+            (grid[pr][c].weight === Infinity || grid[r][pc].weight === Infinity)) {
+            return Infinity;
+        }
+        sum += grid[r][c].weight;
+        n++;
+    }
+    // average terrain cost times the real (straight) length
+    return (sum / n) * Math.hypot(b.row - a.row, b.col - a.col);
+}
+
+function smoothPath(path) {
+    if (path.length < 3) return path;
+
+    // prefix[i] = cost of the original grid path from start to waypoint i
+    const prefix = [0];
+    for (let i = 1; i < path.length; i++) {
+        prefix[i] = prefix[i - 1] + grid[path[i].row][path[i].col].weight;
+    }
+
+    const out = [path[0]];
+    let anchor = 0;
+    while (anchor < path.length - 1) {
+        let best = anchor + 1;
+        // farthest waypoint that is visible AND not more expensive than the original
+        for (let j = path.length - 1; j > anchor + 1; j--) {
+            if (lineCost(path[anchor], path[j]) <= prefix[j] - prefix[anchor]) {
+                best = j;
+                break;
+            }
+        }
+        out.push(path[best]);
+        anchor = best;
+    }
+    return out;
+}
+
+// the algorithms call this once their path is drawn
+window.drawSmoothed = (canvas, path) => {
+    if (!smoothing) return;
+    const pts = smoothPath(path);
+    const ctx = canvas.getContext("2d");
+
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.lineWidth = Math.max(2, cell * 0.6);
+    // ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = "red";
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+        const x = p.col * cell + cell / 2;
+        const y = p.row * cell + cell / 2;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+};
+
 // called by the algorithms when they finish
 window.reportStats = (cv, stats) => {
     const i = allCanvases.indexOf(cv);
@@ -554,9 +631,13 @@ document.addEventListener("keydown", e => {
 
     //shortcut to reset the map
     if (e.shiftKey && e.key.toLowerCase() === "t") {
-
         handleResetButton();
+    }
 
+    //shortcut to enable path smoothing
+    if (e.shiftKey && e.key.toLowerCase() === "m") {
+        smoothing = !smoothing;
+        console.log(smoothing);
     }
 })
 
