@@ -98,7 +98,6 @@ function initWhiteNoise(canvas) {
 }
 
 const scale = 0.01;
-// const scale = 3 / column; 
 function initPerlinNoise(canvas) {
     hasStart = false;
     hasFinish = false;
@@ -254,8 +253,8 @@ function handleStartButton() {
         }
     }
 
-    hasStart = false;
-    hasFinish = false;
+    // hasStart = false;
+    // hasFinish = false;
 }
 
 //to change the color of canvas' cells
@@ -282,13 +281,14 @@ function handleRegenerateButton() {
             initCopy(allCanvases[i], grid);
         }
     }
+
     hasStart = false;
     hasFinish = false;
 }
 
 function handleResetButton() {
-    hasStart = false;
-    hasFinish = false;
+    // hasStart = false;
+    // hasFinish = false;
 
     if (!isPerlin) {
         for (let i = 0; i < grid.length; i++) {
@@ -297,56 +297,34 @@ function handleResetButton() {
             }
         }
     } else {
-        hasStart = false;
-        hasFinish = false;
-
         for (let i = 0; i < grid.length; i++) {
             for (let j = 0; j < grid[0].length; j++) {
                 const nx = (j / column) * 2 - 1;
                 const ny = (i / row) * 2 - 1;
                 const dist = Math.sqrt(nx * nx + ny * ny); // 0 at center, ~1.4 at corners
                 const value = fractal(scale * j, scale * i) - dist * 0.5 + 0.3;
-                // const value = fractal(scale * j, scale * i);
-                // let obj = new Map(canvas, j * cell, i * cell, value);
 
                 if (value < 0.0) {
                     // deep water -> shallow water
-                    grid[i][j].ctx.fillStyle = lerpColor(
-                        "#0a3d91",
-                        "#4fd8f0",
-                        band(value, -0.4, 0.0),
-                    );
+                    grid[i][j].ctx.fillStyle = lerpColor("#0a3d91", "#4fd8f0", band(value, -0.4, 0.0));
                     grid[i][j].weight = Infinity;
                 } else if (value < 0.07) {
                     // wet sand -> dry sand
-                    grid[i][j].ctx.fillStyle = lerpColor(
-                        "#E8C98F",
-                        "#F6DCBD",
-                        band(value, 0.0, 0.07),
-                    );
+                    grid[i][j].ctx.fillStyle = lerpColor("#E8C98F", "#F6DCBD", band(value, 0.0, 0.07));
                     grid[i][j].weight = 3;
                 } else if (value < 0.3) {
                     // light grass -> dark grass
-                    grid[i][j].ctx.fillStyle = lerpColor(
-                        "#7CFC00",
-                        "#2E8B2E",
-                        band(value, 0.07, 0.3),
-                    );
+                    grid[i][j].ctx.fillStyle = lerpColor("#7CFC00", "#2E8B2E", band(value, 0.07, 0.3));
                     grid[i][j].weight = 1;
                 } else {
                     // forest -> mountain/rock
-                    grid[i][j].ctx.fillStyle = lerpColor(
-                        "#05472A",
-                        "#8a8a8a",
-                        band(value, 0.3, 0.6),
-                    );
+                    grid[i][j].ctx.fillStyle = lerpColor("#05472A", "#8a8a8a", band(value, 0.3, 0.6));
                     grid[i][j].weight = 10;
                 }
                 grid[i][j].drawPerlinNoise();
             }
         }
     }
-    
 }
 
 function renderScoreboard() {
@@ -373,7 +351,6 @@ function clearScoreboard() {
     renderScoreboard();
 }
 
-
 // called by the algorithms when they finish
 window.reportStats = (cv, stats) => {
     const i = allCanvases.indexOf(cv);
@@ -382,8 +359,6 @@ window.reportStats = (cv, stats) => {
     scoreHistory.push({ run: info.run, algo: info.algo, ...stats });
     renderScoreboard();
 };
-
-
 
 canvas.addEventListener("click", e => {
     if (hasStart === false && hasFinish === false) {
