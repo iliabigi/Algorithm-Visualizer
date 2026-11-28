@@ -252,12 +252,13 @@ select option { background: var(--panel-solid); color: var(--text); }
 
 /* ---------- Big-canvas (Perlin) mode ---------- */
 body:has(.canvasesPerlin) {
-    height: 100vh;
-    min-height: 0;
+    height: auto;
+    min-height: 100vh;
     margin: 0;
     padding: 12px;
     justify-content: flex-start;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 body:has(.canvasesPerlin) .top {
@@ -268,7 +269,8 @@ body:has(.canvasesPerlin) .top {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     width: 100%;
-    flex: 1;
+    flex: none;
+    height: calc(100vh - 110px);   /* one screen minus the top bar; tune 110px if needed */
     min-height: 0;
 }
 
@@ -282,4 +284,46 @@ body:has(.canvasesPerlin) .top {
     min-height: 0;
     width: 100%;
     height: auto;
+}
+
+/* ---------- Scoreboard ---------- */
+.scoreboard {
+    display: none;                 /* nothing visible until a run finishes */
+    width: 100%;
+    flex-shrink: 0;
+    margin: 16px 0 24px;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    font-family: var(--font);
+    font-size: var(--fs-input);
+    color: var(--text);
+    background: var(--panel);
+    border: var(--bw) solid var(--panel-border);
+    border-radius: var(--radius);
+    box-shadow: var(--panel-shadow);
+}
+
+.scoreboard.show { display: table; }
+
+.scoreboard th,
+.scoreboard td {
+    padding: 10px 14px;
+    text-align: center;
+}
+
+.scoreboard th {
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: var(--bw) solid var(--panel-border);
+}
+
+.scoreboard td { font-variant-numeric: tabular-nums; }
+
+.scoreboard tbody tr + tr td { border-top: 1px solid var(--panel-border); }
+.scoreboard tbody tr.runStart + tr.runStart td,
+.scoreboard tbody tr.runStart:not(:first-child) td {
+    border-top: var(--bw) solid var(--panel-border);
 }

@@ -19,6 +19,44 @@ selects.push(mainSelect);
 const allCanvases = [];
 allCanvases.push(canvas);
 
+const scoreboard = document.querySelector(".scoreboard");
+const scoreBody = scoreboard.querySelector("tbody");
+const scoreHistory = [];     // every finished run, in order
+const runInfo = [];          // runInfo[i] = { run, algo } for allCanvases[i]
+let runCounter = 0;
+
+function renderScoreboard() {
+    scoreBody.innerHTML = "";
+    scoreHistory.forEach((r, idx) => {
+        const tr = document.createElement("tr");
+        if (idx === 0 || scoreHistory[idx - 1].run !== r.run) {
+            tr.classList.add("runStart");      // separator line between runs
+        }
+        [r.run, r.algo, r.explored, r.cost, r.length, r.status].forEach(val => {
+            const td = document.createElement("td");
+            td.textContent = val;
+            tr.appendChild(td);
+        });
+        scoreBody.appendChild(tr);
+    });
+    // hidden until at least one run has finished
+    scoreboard.classList.toggle("show", scoreHistory.length > 0);
+}
+
+function clearScoreboard() {
+    scoreHistory.length = 0;
+    renderScoreboard();
+}
+
+// called by the algorithms when they finish
+window.reportStats = (cv, stats) => {
+    const i = allCanvases.indexOf(cv);
+    const info = runInfo[i];
+    if (i === -1 || !info) return;
+    scoreHistory.push({ run: info.run, algo: info.algo, ...stats });
+    renderScoreboard();
+};
+
 const algorithmsList = ["A*", "Weighted A*", "BFS", "Dijkstra"];
 window.stopAlgorithm = false;
 
@@ -187,10 +225,16 @@ function initCopy(canvas, grid) {
 }
 
 function handleStartButton() {
+    clearScoreboard();
     console.log(start);
     console.log(finish);
     
     window.stopAlgorithm = false;
+
+    runCounter++;
+    for (let i = 0; i < selects.length; i++) {
+        runInfo[i] = { run: runCounter, algo: selects[i].value };
+    }
 
     clearCanvas(canvas);
     for (let i = 0; i < selects.length; i++) {
@@ -335,6 +379,7 @@ canvasSize.addEventListener("input", e => {
 })
 
 cellSize.addEventListener("change", e => {
+    clearScoreboard();
     const size = Number(cellSize.value);
     cell = size;
     row = canvas.height / cell;
@@ -349,6 +394,7 @@ cellSize.addEventListener("change", e => {
 })
 
 canvasSize.addEventListener("keydown", e => {
+    clearScoreboard();
     if (e.key === "Enter") {
         canvasSize.blur();
     }
@@ -440,6 +486,7 @@ document.addEventListener("keydown", e => {
 })
 
 noiseSwitch.addEventListener("change", e => {
+    clearScoreboard();
     if (noiseSwitch.checked) {
         isPerlin = true;
         while (canvasDiv.children.length !== 1) {

@@ -190,7 +190,7 @@ async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = {
     }
 
     if (!visited[finish.row][finish.col]) {
-        console.log("No path found");
+        window.reportStats?.(canvas, { explored: head, cost: "-", length: "-", status: "No path" });
         return null;
     }
 
@@ -212,6 +212,9 @@ async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = {
         drawCell(canvas, cell.row, cell.col, "orange");
         await nextFrame();
     }
+
+    const cost = path.slice(1).reduce((sum, c) => sum + grid[c.row][c.col].weight, 0);
+    window.reportStats?.(canvas, { explored: head, cost, length: path.length, status: "Done" });
 
     return path;
 }
@@ -340,8 +343,8 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
     }
 
     // Check whether a path was found
-    if (distances[finish.row][finish.col] === Infinity) {
-        console.log("No path found");
+   if (distances[finish.row][finish.col] === Infinity) {
+        window.reportStats?.(canvas, { explored: processed, cost: "-", length: "-", status: "No path" });
         return null;
     }
 
@@ -363,6 +366,13 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
         drawCell(canvas, cell.row, cell.col, "orange");
         await nextFrame();
     }
+
+    window.reportStats?.(canvas, {
+        explored: processed,
+        cost: distances[finish.row][finish.col],
+        length: path.length,
+        status: "Done"
+    });
 
     console.log("Shortest path:", path);
     console.log("Total cost:", distances[finish.row][finish.col]);
@@ -481,9 +491,10 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
     }
 
     if (gScore[finish.row][finish.col] === Infinity) {
-        console.log("No path found");
+        window.reportStats?.(canvas, { explored: processed, cost: "-", length: "-", status: "No path" });
         return null;
     }
+
 
     // Reconstruct path
     const path = [];
@@ -502,6 +513,13 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
         drawCell(canvas, cell.row, cell.col, "orange");
         await nextFrame();
     }
+
+    window.reportStats?.(canvas, {
+        explored: processed,
+        cost: gScore[finish.row][finish.col],
+        length: path.length,
+        status: "Done"
+    });
 
     console.log("Path length (cells):", path.length);
     console.log("Total cost:", gScore[finish.row][finish.col]);
