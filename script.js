@@ -286,6 +286,17 @@ function handleRegenerateButton() {
     hasFinish = false;
 }
 
+function handleResetButton() {
+    hasStart = false;
+    hasFinish = false;
+
+    for (let i = 0; i < grid.length; i++) {
+        for (let j = 0; j < grid[0].length; j++) {
+            grid[i][j].drawWhiteNoise();
+        }
+    }
+}
+
 function renderScoreboard() {
     scoreBody.innerHTML = "";
     scoreHistory.forEach((r, idx) => {
@@ -487,6 +498,13 @@ document.addEventListener("keydown", e => {
     //shortcut for the regenerate button
     if (e.shiftKey && e.key.toLowerCase() === "r") {
         handleRegenerateButton();
+    }
+
+    //shortcut to reset the map
+    if (e.shiftKey && e.key.toLowerCase() === "t") {
+
+        handleResetButton();
+
     }
 })
 
