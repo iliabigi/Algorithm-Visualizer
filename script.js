@@ -26,7 +26,7 @@ const runInfo = [];          // runInfo[i] = { run, algo } for allCanvases[i]
 let runCounter = 0;
 
 
-const algorithmsList = ["A*", "Weighted A*", "D* Lite", "Dijkstra", "BFS"];
+const algorithmsList = ["A*", "Weighted A*", "D* Lite", "A* (replan)", "Dijkstra", "BFS"];
 window.stopAlgorithm = false;
 
 
@@ -193,6 +193,7 @@ function initCopy(canvas, grid) {
 }
 
 function handleStartButton() {
+    const shared = {};   // lets D* Lite and A* (replan) hide the same rockslides
     console.log(start);
     console.log(finish);
     
@@ -251,13 +252,26 @@ function handleStartButton() {
                 }
                 break;
 
-            case "D* Lite": {
+           case "D* Lite": {
                 const s = hasStart ? { ...start } : undefined;
                 const f = (hasStart && hasFinish) ? { ...finish } : undefined;
                 algorithms.dStarLite(allCanvases[i], grid, drawCell, s, f, {
                     sensor: 5,
                     hideWalls: !isPerlin,
-                    rockslides: isPerlin ? 3 : 0
+                    rockslides: isPerlin ? 3 : 0,
+                    shared
+                });
+                break;
+            }
+
+            case "A* (replan)": {
+                const s = hasStart ? { ...start } : undefined;
+                const f = (hasStart && hasFinish) ? { ...finish } : undefined;
+                algorithms.aStarReplan(allCanvases[i], grid, drawCell, s, f, {
+                    sensor: 5,
+                    hideWalls: !isPerlin,
+                    rockslides: isPerlin ? 3 : 0,
+                    shared
                 });
                 break;
             }

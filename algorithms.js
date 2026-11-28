@@ -787,23 +787,10 @@ async function dStarLite(
             route.push(nxt);
             cur = nxt;
         }
-        const lo = R + 3;
-        const hi = route.length - 3;
-        if (hi > lo) {
-            for (let k = 1; k <= rockslides; k++) {
-                const center = route[Math.floor(lo + ((hi - lo) * k) / (rockslides + 1))];
-                for (let dr = -blockRadius; dr <= blockRadius; dr++) {
-                    for (let dc = -blockRadius; dc <= blockRadius; dc++) {
-                        const r = rowOf(center) + dr, c = colOf(center) + dc;
-                        if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
-                        const i = r * cols + c;
-                        if (i === goal || i === agent) continue;
-                        if (grid[r][c].weight === Infinity) continue;   // already water/wall
-                        hidden.add(i);
-                    }
-                }
-            }
-        }
+        const cells = options.shared?.rock ??
+            pickRockslides(grid, route, goal, agent, R, rockslides, blockRadius);
+        if (options.shared) options.shared.rock = cells;
+        for (const i of cells) hidden.add(i);
     }
 
     // ---- walk, sense, repair ----
@@ -857,9 +844,234 @@ async function dStarLite(
     return path;
 }
 
+// ---------- shared helper: choose where the hidden rockslides go ----------
+function pickRockslides(grid, route, goal, agent, R, count, radius) {
+    const rows = grid.length, cols = grid[0].length;
+    const out = [];
+    const lo = R + 3;
+    const hi = route.length - 3;
+    if (hi <= lo) return out;
+
+    for (let k = 1; k <= count; k++) {
+        const center = route[Math.floor(lo + ((hi - lo) * k) / (count + 1))];
+        const cr = Math.floor(center / cols), cc = center % cols;
+        for (let dr = -radius; dr <= radius; dr++) {
+            for (let dc = -radius; dc <= radius; dc++) {
+                const r = cr + dr, c = cc + dc;
+                if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+                const i = r * cols + c;
+                if (i === goal || i === agent) continue;
+                if (grid[r][c].weight === Infinity) continue;   // already water/wall
+                out.push(i);
+            }
+        }
+    }
+    return out;
+}
+
+// ---------- A* (replan): plain A*, restarted from scratch when the route is blocked ----------
+async function aStarReplan(
+    canvas, grid, drawCell,
+    start = { row: 0, col: 0 },
+    finish = { row: grid.length - 1, col: grid[0].length - 1 },
+    options = {}
+) {
+    const {
+        sensor = 5,
+        hideWalls = true,
+        rockslides = 0,
+        blockRadius = 2,
+        shared = null
+    } = options;
+
+    const rows = grid.length;
+    const cols = grid[0].length;
+    if (!rows || !cols) return null;
+
+    const N = rows * cols;
+    const R = Math.max(1, sensor);
+    const rowOf = i => Math.floor(i / cols);
+    const colOf = i => i % cols;
+
+    const goal = finish.row * cols + finish.col;
+    let agent = start.row * cols + start.col;
+
+    // known[i] = what the agent believes entering cell i costs (same setup as D* Lite)
+    const known = new Float64Array(N);
+    const hidden = new Set();
+
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            const i = r * cols + c;
+            const w = grid[r][c].weight;
+            if (w === Infinity) {
+                if (hideWalls) {
+                    hidden.add(i);
+                    known[i] = 1;
+                    drawCell(canvas, r, c, "white");
+                } else {
+                    known[i] = Infinity;
+                }
+            } else {
+                known[i] = w;
+            }
+        }
+    }
+
+    const revealed = new Uint8Array(N);
+    const walked = new Set();
+    let expanded = 0;
+    let replans = 0;
+    let ticks = 0;
+    let color = "#646fe6";
+
+    const neighbors = i => {
+        const r = rowOf(i), c = colOf(i), out = [];
+        if (r > 0) out.push(i - cols);
+        if (r < rows - 1) out.push(i + cols);
+        if (c > 0) out.push(i - 1);
+        if (c < cols - 1) out.push(i + 1);
+        return out;
+    };
+
+    const tick = async () => {
+        ticks++;
+        if (ticks % batchSize === 0) {
+            if (window.stopAlgorithm) return true;
+            await nextFrame();
+        }
+        return false;
+    };
+
+    const sense = () => {
+        const changed = [];
+        const ar = rowOf(agent), ac = colOf(agent);
+        for (let dr = -R; dr <= R; dr++) {
+            for (let dc = -R; dc <= R; dc++) {
+                if (dr * dr + dc * dc > R * R) continue;
+                const r = ar + dr, c = ac + dc;
+                if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+                const i = r * cols + c;
+                if (revealed[i] || !hidden.has(i)) continue;
+                revealed[i] = 1;
+                known[i] = Infinity;
+                changed.push(i);
+                drawCell(canvas, r, c, "black");
+            }
+        }
+        return changed;
+    };
+
+    // a full A* from the agent to the goal on the currently known map
+    // returns: array of cell indices (without the agent) | null = no path | undefined = stopped
+    async function plan() {
+        const g = new Float64Array(N).fill(Infinity);
+        const parent = new Int32Array(N).fill(-1);
+        const closed = new Uint8Array(N);
+        const h = i =>
+            Math.abs(rowOf(i) - rowOf(goal)) + Math.abs(colOf(i) - colOf(goal));
+        const heap = new MinHeap();
+
+        g[agent] = 0;
+        heap.push({ i: agent, g: 0, distance: h(agent) });
+
+        while (heap.length > 0) {
+            const { i, g: gi } = heap.pop();
+            if (closed[i] || gi !== g[i]) continue;
+            closed[i] = 1;
+            expanded++;
+
+            if (!walked.has(i)) drawCell(canvas, rowOf(i), colOf(i), color);
+            if (i === goal) break;
+
+            for (const v of neighbors(i)) {
+                if (known[v] === Infinity || closed[v]) continue;
+                const ng = gi + known[v];
+                if (ng < g[v]) {
+                    g[v] = ng;
+                    parent[v] = i;
+                    heap.push({ i: v, g: ng, distance: ng + h(v) });
+                }
+            }
+
+            if (await tick()) return undefined;
+        }
+
+        if (g[goal] === Infinity) return null;
+
+        const route = [];
+        for (let cur = goal; cur !== agent; cur = parent[cur]) route.push(cur);
+        route.reverse();
+        return route;
+    }
+
+    const noPath = () => {
+        window.reportStats?.(canvas, {
+            explored: expanded,
+            cost: "-",
+            length: "-",
+            status: `No path (${replans} replans)`
+        });
+        return null;
+    };
+
+    // ---- initial plan ----
+    sense();
+    let route = await plan();
+    if (route === undefined) return;
+    if (route === null) return noPath();
+
+    // ---- perlin mode: hide rockslides (shared with D* Lite so both see the same ones) ----
+    if (rockslides > 0) {
+        const cells = shared?.rock ??
+            pickRockslides(grid, route, goal, agent, R, rockslides, blockRadius);
+        if (shared) shared.rock = cells;
+        for (const i of cells) hidden.add(i);
+    }
+
+    // ---- walk, sense, replan only when the route is blocked ----
+    const path = [{ row: rowOf(agent), col: colOf(agent) }];
+    walked.add(agent);
+    let cost = 0;
+    let step = 0;
+
+    while (agent !== goal) {
+        agent = route[step++];
+        walked.add(agent);
+        cost += grid[rowOf(agent)][colOf(agent)].weight;
+        path.push({ row: rowOf(agent), col: colOf(agent) });
+        drawCell(canvas, rowOf(agent), colOf(agent), "orange");
+
+        const changed = sense();
+        const blocked = changed.length > 0 &&
+            route.slice(step).some(i => known[i] === Infinity);
+
+        if (blocked) {
+            replans++;
+            color = `hsl(${(replans * 67 + 200) % 360} 85% 60%)`;   // new color per replan
+            route = await plan();                                    // from scratch
+            if (route === undefined) return;
+            if (route === null) return noPath();
+            step = 0;
+        }
+
+        if (await tick()) return;
+    }
+
+    window.reportStats?.(canvas, {
+        explored: expanded,
+        cost,
+        length: path.length,
+        status: `Done (${replans} replans)`
+    });
+
+    return path;
+}
+
 export {
     bfs,
     dijkstra,
     A_star,
-    dStarLite
+    dStarLite,
+    aStarReplan
 };
