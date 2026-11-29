@@ -368,7 +368,8 @@ function renderScoreboard() {
         if (idx === 0 || scoreHistory[idx - 1].run !== r.run) {
             tr.classList.add("runStart");      // separator line between runs
         }
-        [r.run, r.algo, r.explored, r.cost, r.length, r.status].forEach(val => {
+        const time = typeof r.time === "number" ? r.time.toFixed(1) + " ms" : "-";
+        [r.run, r.algo, r.explored, r.cost, r.length, time, r.status].forEach(val => {
             const td = document.createElement("td");
             td.textContent = val;
             tr.appendChild(td);

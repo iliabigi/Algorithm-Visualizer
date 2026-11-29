@@ -3,6 +3,24 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
+// stopwatch that only counts time the algorithm is actually computing
+function makeTimer() {
+    let total = 0;
+    let t0 = performance.now();
+    return {
+        pause()  { total += performance.now() - t0; },
+        resume() { t0 = performance.now(); },
+        read()   { return total + (performance.now() - t0); }
+    };
+}
+
+// wait for the next frame without counting the wait
+async function waitFrame(timer) {
+    timer.pause();
+    await nextFrame();
+    timer.resume();
+}
+
 const speed1 = document.querySelector('[data-speed="1"]');
 const speed2 = document.querySelector('[data-speed="2"]');
 const speed5 = document.querySelector('[data-speed="5"]');
@@ -134,6 +152,9 @@ class MinHeap {
 }
 
 async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = { row: (grid.length - 1), col: (grid[0].length - 1)}) {
+
+    const timer = makeTimer();
+
     const rows = grid.length;
     const cols = grid[0].length;
 
@@ -201,12 +222,12 @@ async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = {
         // Allow the browser to render every 2 explored cells
         if (head % batchSize === 0) {
             if (window.stopAlgorithm) return
-            await nextFrame();
+            await waitFrame(timer);
         }
     }
 
     if (!visited[finish.row][finish.col]) {
-        window.reportStats?.(canvas, { explored: head, cost: "-", length: "-", status: "No path" });
+        window.reportStats?.(canvas, { explored: head, cost: "-", length: "-", time: timer.read(), status: "No path" });
         return null;
     }
 
@@ -222,6 +243,8 @@ async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = {
 
     path.reverse();
 
+    const time = timer.read();
+
     // Draw final path
     for (const cell of path) {
         if (window.stopAlgorithm) return
@@ -232,12 +255,15 @@ async function bfs(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = {
     window.drawSmoothed?.(canvas, path);
 
     const cost = path.slice(1).reduce((sum, c) => sum + grid[c.row][c.col].weight, 0);
-    window.reportStats?.(canvas, { explored: head, cost, length: path.length, status: "Done" });
+    window.reportStats?.(canvas, { explored: head, cost, length: path.length, time, status: "Done" });
 
     return path;
 }
 
 async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finish = { row: (grid.length - 1), col: (grid[0].length - 1)}) {
+
+    const timer = makeTimer();
+
     const rows = grid.length;
     const cols = grid[0].length;
 
@@ -328,7 +354,7 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
 
             // Skip obstacles and visited cells
             if (
-                neighbor.value === 1 ||
+                neighbor.weight === Infinity ||
                 visited[newRow][newCol]
             ) {
                 continue;
@@ -356,13 +382,13 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
         // Allow the browser to render periodically
         if (processed % batchSize === 0) {
             if (window.stopAlgorithm) return
-            await nextFrame();
+            await waitFrame(timer);
         }
     }
 
     // Check whether a path was found
    if (distances[finish.row][finish.col] === Infinity) {
-        window.reportStats?.(canvas, { explored: processed, cost: "-", length: "-", status: "No path" });
+        window.reportStats?.(canvas, { explored: processed, cost: "-", length: "-", time: timer.read(), status: "No path" });
         return null;
     }
 
@@ -378,6 +404,8 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
 
     path.reverse();
 
+    const time = timer.read();
+
     // Draw shortest path
     for (const cell of path) {
         if (window.stopAlgorithm) return
@@ -391,6 +419,7 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
         explored: processed,
         cost: distances[finish.row][finish.col],
         length: path.length,
+        time,
         status: "Done"
     });
 
@@ -401,6 +430,9 @@ async function dijkstra(canvas, grid, drawCell, start = { row: 0, col: 0}, finis
 }
 
 async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col: 0}, finish = { row: (grid.length - 1), col: (grid[0].length - 1)}) {
+
+    const timer = makeTimer();
+
     const rows = grid.length;
     const cols = grid[0].length;
 
@@ -483,7 +515,7 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
 
             const neighbor = grid[newRow][newCol];
 
-            if (neighbor.value === 1 || visited[newRow][newCol]) {
+            if (neighbor.weight === Infinity || visited[newRow][newCol]) {
                 continue;
             }
 
@@ -506,12 +538,12 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
 
         if (processed % batchSize === 0) {
             if (window.stopAlgorithm) return
-            await nextFrame();
+            await waitFrame(timer);
         }
     }
 
     if (gScore[finish.row][finish.col] === Infinity) {
-        window.reportStats?.(canvas, { explored: processed, cost: "-", length: "-", status: "No path" });
+        window.reportStats?.(canvas, { explored: processed, cost: "-", length: "-", time: timer.read(), status: "No path" });
         return null;
     }
 
@@ -527,6 +559,8 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
 
     path.reverse();
 
+    const time = timer.read();
+
     // Draw final path
     for (const cell of path) {
         if (window.stopAlgorithm) return
@@ -540,6 +574,7 @@ async function A_star(canvas, grid, drawCell, weight = 1, start = { row: 0, col:
         explored: processed,
         cost: gScore[finish.row][finish.col],
         length: path.length,
+        time,
         status: "Done"
     });
 
@@ -610,6 +645,9 @@ async function dStarLite(
     finish = { row: grid.length - 1, col: grid[0].length - 1 },
     options = {}
 ) {
+
+    const timer = makeTimer();
+
     const {
         sensor = 5,          // how far the agent can see (in cells)
         hideWalls = true,    // white noise: walls start hidden
@@ -737,7 +775,7 @@ async function dStarLite(
         ticks++;
         if (ticks % batchSize === 0) {
             if (window.stopAlgorithm) return true;
-            await nextFrame();
+            await waitFrame(timer);
         }
         return false;
     };
@@ -828,6 +866,7 @@ async function dStarLite(
                 explored: expanded,
                 cost: "-",
                 length: "-",
+                time: timer.read(),
                 status: `No path (${replans} replans)`
             });
             return null;
@@ -856,15 +895,17 @@ async function dStarLite(
         if (await tick()) return;
     }
 
+    const time = timer.read();
+
     window.drawSmoothed?.(canvas, path);
 
     window.reportStats?.(canvas, {
         explored: expanded,
         cost,
         length: path.length,
+        time,
         status: `Done (${replans} replans)`
     });
-
     return path;
 }
 
@@ -900,6 +941,9 @@ async function aStarReplan(
     finish = { row: grid.length - 1, col: grid[0].length - 1 },
     options = {}
 ) {
+
+    const timer = makeTimer();
+
     const {
         sensor = 5,
         hideWalls = true,
@@ -962,7 +1006,7 @@ async function aStarReplan(
         ticks++;
         if (ticks % batchSize === 0) {
             if (window.stopAlgorithm) return true;
-            await nextFrame();
+            await waitFrame(timer);
         }
         return false;
     };
@@ -1034,6 +1078,7 @@ async function aStarReplan(
             explored: expanded,
             cost: "-",
             length: "-",
+            time: timer.read(),
             status: `No path (${replans} replans)`
         });
         return null;
@@ -1082,12 +1127,14 @@ async function aStarReplan(
         if (await tick()) return;
     }
 
+    const time = timer.read();
     window.drawSmoothed?.(canvas, path);
 
     window.reportStats?.(canvas, {
         explored: expanded,
         cost,
         length: path.length,
+        time,
         status: `Done (${replans} replans)`
     });
 
@@ -1101,6 +1148,8 @@ async function flowField(
     finish = { row: grid.length - 1, col: grid[0].length - 1 },
     options = {}
 ) {
+    const timer = makeTimer();
+
     const { units = 40 } = options;
 
     const rows = grid.length;
@@ -1124,7 +1173,7 @@ async function flowField(
     };
 
     if (weightOf(goal) === Infinity) {
-        window.reportStats?.(canvas, { explored: 0, cost: "-", length: "-", status: "No path" });
+        window.reportStats?.(canvas, { explored: 0, cost: "-", length: "-", time: 0, status: "No path" });
         return null;
     }
 
@@ -1161,7 +1210,7 @@ async function flowField(
         drawCell(canvas, rowOf(i), colOf(i), `hsla(${240 * (1 - t)}, 85%, 55%, 0.5)`);
         if (k % (batchSize * 8) === 0) {
             if (window.stopAlgorithm) return;
-            await nextFrame();
+            await waitFrame(timer);
         }
     }
 
@@ -1177,6 +1226,7 @@ async function flowField(
         }
         flow[i] = best;
     }
+    const time = timer.read();
 
     // ---- arrows (one every `gap` cells so they stay readable) ----
     // const ctx = canvas.getContext("2d");
@@ -1259,6 +1309,7 @@ async function flowField(
         explored: expanded,
         cost: hero ? integ[startIdx] : "-",
         length: hero ? path.length : "-",
+        time,
         status: `Done (${crowd.length} units)`
     });
 
