@@ -26,7 +26,10 @@ const runInfo = [];          // runInfo[i] = { run, algo } for allCanvases[i]
 let runCounter = 0;
 
 
-const algorithmsList = ["A*", "Weighted A*", "D* Lite", "A* (replan)", "Dijkstra", "Flow Field", "BFS"];
+const algorithmsList = ["A*", "Weighted A*", "Bidirectional A*", "JPS", 
+                        "Theta*", "HPA*", "Greedy Best-First",
+                        "Dijkstra", "BFS", "Flow Field",
+                        "D* Lite", "A* (replan)"];
 window.stopAlgorithm = false;
 
 
@@ -234,6 +237,56 @@ function handleStartButton() {
                 }
                 break;
 
+            case "Bidirectional A*":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.bidirectionalAStar(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.bidirectionalAStar(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.bidirectionalAStar(allCanvases[i], grid, drawCell);
+                }
+                break;
+            
+            case "JPS":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.jumpPointSearch(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.jumpPointSearch(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.jumpPointSearch(allCanvases[i], grid, drawCell);
+                }
+                break;
+            
+            case "Theta*":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.thetaStar(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.thetaStar(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.thetaStar(allCanvases[i], grid, drawCell);
+                }
+                break;
+
+            case "HPA*":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.hpaStar(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.hpaStar(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.hpaStar(allCanvases[i], grid, drawCell);
+                }
+                break;
+
+            case "Greedy Best-First":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.greedyBestFirst(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.greedyBestFirst(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.greedyBestFirst(allCanvases[i], grid, drawCell);
+                }
+                break;
+            
             case "BFS":
                 if (hasStart === true && hasFinish === false) {
                     algorithms.bfs(allCanvases[i], grid, drawCell, start);
@@ -286,7 +339,6 @@ function handleStartButton() {
             }
         }
     }
-
     // hasStart = false;
     // hasFinish = false;
 }
