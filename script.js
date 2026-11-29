@@ -19,7 +19,17 @@ selects.push(mainSelect);
 const allCanvases = [];
 allCanvases.push(canvas);
 
-const algorithmsList = ["A*", "Weighted A*", "BFS", "Dijkstra"];
+const scoreboard = document.querySelector(".scoreboard");
+const scoreBody = scoreboard.querySelector("tbody");
+const scoreHistory = [];     // every finished run, in order
+const runInfo = [];          // runInfo[i] = { run, algo } for allCanvases[i]
+let runCounter = 0;
+
+
+const algorithmsList = ["A*", "Weighted A*", "Bidirectional A*", "JPS", 
+                        "Theta*", "HPA*", "Greedy Best-First",
+                        "Dijkstra", "BFS", "Flow Field",
+                        "D* Lite", "A* (replan)"];
 window.stopAlgorithm = false;
 
 
@@ -44,6 +54,8 @@ const finish = {};
 let hasFinish = false;
 
 let isPerlin = false;
+
+let smoothing = true;   // toggle with Shift+M
 
 
 class Map {
@@ -91,7 +103,6 @@ function initWhiteNoise(canvas) {
 }
 
 const scale = 0.01;
-// const scale = 3 / column; 
 function initPerlinNoise(canvas) {
     hasStart = false;
     hasFinish = false;
@@ -187,10 +198,16 @@ function initCopy(canvas, grid) {
 }
 
 function handleStartButton() {
+    const shared = {};   // lets D* Lite and A* (replan) hide the same rockslides
     console.log(start);
     console.log(finish);
     
     window.stopAlgorithm = false;
+
+    runCounter++;
+    for (let i = 0; i < selects.length; i++) {
+        runInfo[i] = { run: runCounter, algo: selects[i].value };
+    }
 
     clearCanvas(canvas);
     for (let i = 0; i < selects.length; i++) {
@@ -220,6 +237,56 @@ function handleStartButton() {
                 }
                 break;
 
+            case "Bidirectional A*":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.bidirectionalAStar(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.bidirectionalAStar(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.bidirectionalAStar(allCanvases[i], grid, drawCell);
+                }
+                break;
+            
+            case "JPS":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.jumpPointSearch(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.jumpPointSearch(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.jumpPointSearch(allCanvases[i], grid, drawCell);
+                }
+                break;
+            
+            case "Theta*":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.thetaStar(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.thetaStar(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.thetaStar(allCanvases[i], grid, drawCell);
+                }
+                break;
+
+            case "HPA*":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.hpaStar(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.hpaStar(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.hpaStar(allCanvases[i], grid, drawCell);
+                }
+                break;
+
+            case "Greedy Best-First":
+                if (hasStart === true && hasFinish === false) {
+                    algorithms.greedyBestFirst(allCanvases[i], grid, drawCell, start);
+                } else if (hasStart === true && hasFinish === true) {
+                    algorithms.greedyBestFirst(allCanvases[i], grid, drawCell, start, finish);
+                } else {
+                    algorithms.greedyBestFirst(allCanvases[i], grid, drawCell);
+                }
+                break;
+            
             case "BFS":
                 if (hasStart === true && hasFinish === false) {
                     algorithms.bfs(allCanvases[i], grid, drawCell, start);
@@ -239,11 +306,41 @@ function handleStartButton() {
                     algorithms.dijkstra(allCanvases[i], grid, drawCell);
                 }
                 break;
+
+           case "D* Lite": {
+                const s = hasStart ? { ...start } : undefined;
+                const f = (hasStart && hasFinish) ? { ...finish } : undefined;
+                algorithms.dStarLite(allCanvases[i], grid, drawCell, s, f, {
+                    sensor: 5,
+                    hideWalls: !isPerlin,
+                    rockslides: isPerlin ? 3 : 0,
+                    shared
+                });
+                break;
+            }
+
+            case "A* (replan)": {
+                const s = hasStart ? { ...start } : undefined;
+                const f = (hasStart && hasFinish) ? { ...finish } : undefined;
+                algorithms.aStarReplan(allCanvases[i], grid, drawCell, s, f, {
+                    sensor: 5,
+                    hideWalls: !isPerlin,
+                    rockslides: isPerlin ? 3 : 0,
+                    shared
+                });
+                break;
+            }
+
+            case "Flow Field": {
+                const s = hasStart ? { ...start } : null;
+                const f = hasFinish ? { ...finish } : undefined;
+                algorithms.flowField(allCanvases[i], grid, drawCell, s, f, { units: 40 });
+                break;
+            }
         }
     }
-
-    hasStart = false;
-    hasFinish = false;
+    // hasStart = false;
+    // hasFinish = false;
 }
 
 //to change the color of canvas' cells
@@ -260,6 +357,7 @@ function clearCanvas(canvas) {
 }
 
 function handleRegenerateButton() {
+    clearScoreboard();
     grid = [];
     window.stopAlgorithm = true;
     (isPerlin) ? initPerlinNoise(canvas) : initWhiteNoise(canvas);
@@ -269,9 +367,160 @@ function handleRegenerateButton() {
             initCopy(allCanvases[i], grid);
         }
     }
+
     hasStart = false;
     hasFinish = false;
 }
+
+function handleResetButton() {
+    // hasStart = false;
+    // hasFinish = false;
+
+    if (!isPerlin) {
+        for (let i = 0; i < grid.length; i++) {
+            for (let j = 0; j < grid[0].length; j++) {
+                grid[i][j].drawWhiteNoise();
+            }
+        }
+    } else {
+        for (let i = 0; i < grid.length; i++) {
+            for (let j = 0; j < grid[0].length; j++) {
+                const nx = (j / column) * 2 - 1;
+                const ny = (i / row) * 2 - 1;
+                const dist = Math.sqrt(nx * nx + ny * ny); // 0 at center, ~1.4 at corners
+                const value = fractal(scale * j, scale * i) - dist * 0.5 + 0.3;
+
+                if (value < 0.0) {
+                    // deep water -> shallow water
+                    grid[i][j].ctx.fillStyle = lerpColor("#0a3d91", "#4fd8f0", band(value, -0.4, 0.0));
+                    grid[i][j].weight = Infinity;
+                } else if (value < 0.07) {
+                    // wet sand -> dry sand
+                    grid[i][j].ctx.fillStyle = lerpColor("#E8C98F", "#F6DCBD", band(value, 0.0, 0.07));
+                    grid[i][j].weight = 3;
+                } else if (value < 0.3) {
+                    // light grass -> dark grass
+                    grid[i][j].ctx.fillStyle = lerpColor("#7CFC00", "#2E8B2E", band(value, 0.07, 0.3));
+                    grid[i][j].weight = 1;
+                } else {
+                    // forest -> mountain/rock
+                    grid[i][j].ctx.fillStyle = lerpColor("#05472A", "#8a8a8a", band(value, 0.3, 0.6));
+                    grid[i][j].weight = 10;
+                }
+                grid[i][j].drawPerlinNoise();
+            }
+        }
+    }
+}
+
+function renderScoreboard() {
+    scoreBody.innerHTML = "";
+    scoreHistory.forEach((r, idx) => {
+        const tr = document.createElement("tr");
+        if (idx === 0 || scoreHistory[idx - 1].run !== r.run) {
+            tr.classList.add("runStart");      // separator line between runs
+        }
+        const time = typeof r.time === "number" ? r.time.toFixed(1) + " ms" : "-";
+        [r.run, r.algo, r.explored, r.cost, r.length, time, r.status].forEach(val => {
+            const td = document.createElement("td");
+            td.textContent = val;
+            tr.appendChild(td);
+        });
+        scoreBody.appendChild(tr);
+    });
+    // hidden until at least one run has finished
+    scoreboard.classList.toggle("show", scoreHistory.length > 0);
+}
+
+function clearScoreboard() {
+    scoreHistory.length = 0;
+    runCounter = 0;
+    renderScoreboard();
+}
+
+// cost of walking a straight line from a to b (Infinity if it hits a wall/water)
+function lineCost(a, b) {
+    let r = a.row, c = a.col;
+    const dr = Math.abs(b.row - r), dc = Math.abs(b.col - c);
+    const sr = r < b.row ? 1 : -1, sc = c < b.col ? 1 : -1;
+    let err = dc - dr;
+    let sum = 0, n = 0;
+
+    while (r !== b.row || c !== b.col) {
+        const pr = r, pc = c;
+        const e2 = 2 * err;
+        if (e2 > -dr) { err -= dr; c += sc; }
+        if (e2 < dc)  { err += dc; r += sr; }
+
+        if (grid[r][c].weight === Infinity) return Infinity;
+        // don't squeeze diagonally between two blocked cells
+        if (r !== pr && c !== pc &&
+            (grid[pr][c].weight === Infinity || grid[r][pc].weight === Infinity)) {
+            return Infinity;
+        }
+        sum += grid[r][c].weight;
+        n++;
+    }
+    // average terrain cost times the real (straight) length
+    return (sum / n) * Math.hypot(b.row - a.row, b.col - a.col);
+}
+
+function smoothPath(path) {
+    if (path.length < 3) return path;
+
+    // prefix[i] = cost of the original grid path from start to waypoint i
+    const prefix = [0];
+    for (let i = 1; i < path.length; i++) {
+        prefix[i] = prefix[i - 1] + grid[path[i].row][path[i].col].weight;
+    }
+
+    const out = [path[0]];
+    let anchor = 0;
+    while (anchor < path.length - 1) {
+        let best = anchor + 1;
+        // farthest waypoint that is visible AND not more expensive than the original
+        for (let j = path.length - 1; j > anchor + 1; j--) {
+            if (lineCost(path[anchor], path[j]) <= prefix[j] - prefix[anchor]) {
+                best = j;
+                break;
+            }
+        }
+        out.push(path[best]);
+        anchor = best;
+    }
+    return out;
+}
+
+// the algorithms call this once their path is drawn
+window.drawSmoothed = (canvas, path) => {
+    if (!smoothing) return;
+    const pts = smoothPath(path);
+    const ctx = canvas.getContext("2d");
+
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.lineWidth = Math.max(2, cell * 0.6);
+    // ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = "red";
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+        const x = p.col * cell + cell / 2;
+        const y = p.row * cell + cell / 2;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+};
+
+// called by the algorithms when they finish
+window.reportStats = (cv, stats) => {
+    const i = allCanvases.indexOf(cv);
+    const info = runInfo[i];
+    if (i === -1 || !info) return;
+    scoreHistory.push({ run: info.run, algo: info.algo, ...stats });
+    renderScoreboard();
+};
 
 canvas.addEventListener("click", e => {
     if (hasStart === false && hasFinish === false) {
@@ -315,6 +564,7 @@ canvas.addEventListener("click", e => {
 })
 
 canvasSize.addEventListener("input", e => {
+    clearScoreboard();
     const size = Number(canvasSize.value);
     canvas.height = size;
     canvas.width = size;
@@ -335,6 +585,7 @@ canvasSize.addEventListener("input", e => {
 })
 
 cellSize.addEventListener("change", e => {
+    clearScoreboard();
     const size = Number(cellSize.value);
     cell = size;
     row = canvas.height / cell;
@@ -360,6 +611,11 @@ cellSize.addEventListener("keydown", e => {
     }
 })
 
+document.addEventListener("change", e => {
+    if (e.target instanceof HTMLSelectElement) {
+        e.target.blur();
+    }
+});
 
 startButton.addEventListener("click", e => {
     handleStartButton();
@@ -437,9 +693,21 @@ document.addEventListener("keydown", e => {
     if (e.shiftKey && e.key.toLowerCase() === "r") {
         handleRegenerateButton();
     }
+
+    //shortcut to reset the map
+    if (e.shiftKey && e.key.toLowerCase() === "t") {
+        handleResetButton();
+    }
+
+    //shortcut to enable path smoothing
+    if (e.shiftKey && e.key.toLowerCase() === "m") {
+        smoothing = !smoothing;
+        console.log(smoothing);
+    }
 })
 
 noiseSwitch.addEventListener("change", e => {
+    clearScoreboard();
     if (noiseSwitch.checked) {
         isPerlin = true;
         while (canvasDiv.children.length !== 1) {
@@ -460,3 +728,4 @@ initWhiteNoise(canvas);
 // initPerlinNoise(canvas);
 
 // initPerlinNoise();
+

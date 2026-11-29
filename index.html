@@ -19,7 +19,9 @@
                 <button data-speed="1">1x</button>
                 <button data-speed="2">2x</button>
                 <button data-speed="5">5x</button>
-                <button data-speed="15">super</button>
+                <button data-speed="15">Super</button>
+                <button data-speed="50">At the speed of light</button>
+                <button data-speed="200">DEADLOCKED</button>
             </div>
             <input class="noiseSwitch" type="checkbox">
         </div>
@@ -29,8 +31,6 @@
             <label for="cellInput">Cell Size:</label>
             <input class="cellInput" type="number" value="5" step="1">
         </div>
-        
-        </div>
     </div>
 
     <div class="canvases">
@@ -39,11 +39,34 @@
             <select name="algorithms" class="mainSelect">
                 <option value="A*">A*</option>
                 <option value="Weighted A*">Weighted A*</option>
-                <option value="BFS">BFS</option>
+                <option value="Bidirectional A*">Bidirectional A*</option>
+                <option value="JPS">JPS</option>
+                <option value="Theta*">Theta*</option>
+                <option value="HPA*">HPA*</option>
+                <option value="Greedy Best-First">Greedy Best-First</option>
                 <option value="Dijkstra">Dijkstra</option>
+                <option value="BFS">BFS</option>
+                <option value="Flow Field">Flow Field</option>
+                <option value="D* Lite">D* Lite</option>
+                <option value="A* (replan)">A* (replan)</option>    
             </select>
         </div>
     </div>
+
+    <table class="scoreboard">
+    <thead>
+        <tr>
+            <th>Run</th>
+            <th>Algorithm</th>
+            <th>Explored</th>
+            <th>Path cost</th>
+            <th>Path length</th>
+            <th>Time</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
 
 </body>
 </html>
