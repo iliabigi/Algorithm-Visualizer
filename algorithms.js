@@ -1094,10 +1094,182 @@ async function aStarReplan(
     return path;
 }
 
+// ---------- Flow field ----------
+async function flowField(
+    canvas, grid, drawCell,
+    start = null,
+    finish = { row: grid.length - 1, col: grid[0].length - 1 },
+    options = {}
+) {
+    const { units = 40 } = options;
+
+    const rows = grid.length;
+    const cols = grid[0].length;
+    if (!rows || !cols) return null;
+
+    const N = rows * cols;
+    const rowOf = i => Math.floor(i / cols);
+    const colOf = i => i % cols;
+    const weightOf = i => grid[rowOf(i)][colOf(i)].weight;
+    const cellPx = cols > 1 ? grid[0][1].x - grid[0][0].x : 5;
+    const goal = finish.row * cols + finish.col;
+
+    const neighbors = i => {
+        const r = rowOf(i), c = colOf(i), out = [];
+        if (r > 0) out.push(i - cols);
+        if (r < rows - 1) out.push(i + cols);
+        if (c > 0) out.push(i - 1);
+        if (c < cols - 1) out.push(i + 1);
+        return out;
+    };
+
+    if (weightOf(goal) === Infinity) {
+        window.reportStats?.(canvas, { explored: 0, cost: "-", length: "-", status: "No path" });
+        return null;
+    }
+
+    // ---- 1. integration field: Dijkstra from the goal, no early stop ----
+    // integ[i] = cost of walking from cell i to the goal
+    const integ = new Float64Array(N).fill(Infinity);
+    const heap = new MinHeap();
+    integ[goal] = 0;
+    heap.push({ i: goal, distance: 0 });
+
+    let expanded = 0;
+    const order = [];                                  // cells in the order they were solved
+    while (heap.length > 0) {
+        const { i, distance } = heap.pop();
+        if (distance !== integ[i]) continue;           // stale entry
+        expanded++;
+        order.push(i);
+
+        for (const v of neighbors(i)) {
+            if (weightOf(v) === Infinity) continue;    // water / wall
+            const nd = distance + weightOf(i);
+            if (nd < integ[v]) {
+                integ[v] = nd;
+                heap.push({ i: v, distance: nd });
+            }
+        }
+    }
+
+    // paint the wave: near the goal = blue, far from it = red
+    const maxD = integ[order[order.length - 1]] || 1;
+    for (let k = 0; k < order.length; k++) {
+        const i = order[k];
+        const t = integ[i] / maxD;
+        drawCell(canvas, rowOf(i), colOf(i), `hsla(${240 * (1 - t)}, 85%, 55%, 0.5)`);
+        if (k % (batchSize * 8) === 0) {
+            if (window.stopAlgorithm) return;
+            await nextFrame();
+        }
+    }
+
+    // ---- 2. flow field: each cell points at its cheapest neighbor ----
+    const flow = new Int32Array(N).fill(-1);
+    for (let i = 0; i < N; i++) {
+        if (i === goal || integ[i] === Infinity) continue;
+        let best = -1, bestVal = Infinity;
+        for (const v of neighbors(i)) {
+            if (weightOf(v) === Infinity || integ[v] === Infinity) continue;
+            const val = integ[v] + weightOf(v);
+            if (val < bestVal) { bestVal = val; best = v; }
+        }
+        flow[i] = best;
+    }
+
+    // ---- arrows (one every `gap` cells so they stay readable) ----
+    // const ctx = canvas.getContext("2d");
+    // const gap = Math.max(1, Math.ceil(14 / cellPx));
+    // const len = gap * cellPx * 0.7;
+
+    // const arrow = (cx, cy, angle, style, width) => {
+    //     const x1 = cx - Math.cos(angle) * len / 2, y1 = cy - Math.sin(angle) * len / 2;
+    //     const x2 = cx + Math.cos(angle) * len / 2, y2 = cy + Math.sin(angle) * len / 2;
+    //     const head = len * 0.35;
+    //     ctx.strokeStyle = style;
+    //     ctx.lineWidth = width;
+    //     ctx.beginPath();
+    //     ctx.moveTo(x1, y1);
+    //     ctx.lineTo(x2, y2);
+    //     ctx.lineTo(x2 - Math.cos(angle - 0.5) * head, y2 - Math.sin(angle - 0.5) * head);
+    //     ctx.moveTo(x2, y2);
+    //     ctx.lineTo(x2 - Math.cos(angle + 0.5) * head, y2 - Math.sin(angle + 0.5) * head);
+    //     ctx.stroke();
+    // };
+
+    // ctx.save();
+    // ctx.lineCap = "round";
+    // for (let r = Math.floor(gap / 2); r < rows; r += gap) {
+    //     for (let c = Math.floor(gap / 2); c < cols; c += gap) {
+    //         const i = r * cols + c;
+    //         const j = flow[i];
+    //         if (j === -1) continue;
+    //         const angle = Math.atan2(rowOf(j) - r, colOf(j) - c);
+    //         const cx = grid[r][c].x + cellPx / 2;
+    //         const cy = grid[r][c].y + cellPx / 2;
+    //         arrow(cx, cy, angle, "black", 3);     // outline
+    //         arrow(cx, cy, angle, "white", 1.5);   // arrow
+    //     }
+    // }
+    // ctx.restore();
+
+    // ---- 3. units follow the arrows ----
+    const reachable = [];
+    for (let i = 0; i < N; i++) {
+        if (i !== goal && integ[i] !== Infinity) reachable.push(i);
+    }
+
+    const crowd = [];
+    for (let k = 0; k < units && reachable.length > 0; k++) {
+        crowd.push({
+            i: reachable[Math.floor(Math.random() * reachable.length)],
+            // color: `hsl(${(k * 47) % 360} 90% 60%)`,
+            color: "white",
+            done: false
+        });
+    }
+
+    // the clicked start is one more unit, drawn last so it stays on top
+    const startIdx = start ? start.row * cols + start.col : -1;
+    const hero = (startIdx !== -1 && integ[startIdx] !== Infinity && startIdx !== goal)
+        ? { i: startIdx, color: "orange", done: false }
+        : null;
+    const path = hero ? [{ row: rowOf(startIdx), col: colOf(startIdx) }] : [];
+    if (hero) crowd.push(hero);
+
+    let remaining = crowd.length;
+    while (remaining > 0) {
+        for (let s = 0; s < batchSize && remaining > 0; s++) {
+            for (const u of crowd) {
+                if (u.done) continue;
+                const j = flow[u.i];
+                if (j === -1) { u.done = true; remaining--; continue; }
+                u.i = j;
+                drawCell(canvas, rowOf(j), colOf(j), u.color);
+                if (u === hero) path.push({ row: rowOf(j), col: colOf(j) });
+                if (j === goal) { u.done = true; remaining--; }
+            }
+        }
+        if (window.stopAlgorithm) return;
+        await nextFrame();
+    }
+
+    window.reportStats?.(canvas, {
+        explored: expanded,
+        cost: hero ? integ[startIdx] : "-",
+        length: hero ? path.length : "-",
+        status: `Done (${crowd.length} units)`
+    });
+
+    return hero ? path : null;
+}
+
 export {
     bfs,
     dijkstra,
     A_star,
     dStarLite,
-    aStarReplan
+    aStarReplan,
+    flowField
 };

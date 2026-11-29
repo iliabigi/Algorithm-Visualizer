@@ -26,7 +26,7 @@ const runInfo = [];          // runInfo[i] = { run, algo } for allCanvases[i]
 let runCounter = 0;
 
 
-const algorithmsList = ["A*", "Weighted A*", "D* Lite", "A* (replan)", "Dijkstra", "BFS"];
+const algorithmsList = ["A*", "Weighted A*", "D* Lite", "A* (replan)", "Dijkstra", "Flow Field", "BFS"];
 window.stopAlgorithm = false;
 
 
@@ -275,6 +275,13 @@ function handleStartButton() {
                     rockslides: isPerlin ? 3 : 0,
                     shared
                 });
+                break;
+            }
+
+            case "Flow Field": {
+                const s = hasStart ? { ...start } : null;
+                const f = hasFinish ? { ...finish } : undefined;
+                algorithms.flowField(allCanvases[i], grid, drawCell, s, f, { units: 40 });
                 break;
             }
         }
