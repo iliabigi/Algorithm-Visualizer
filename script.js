@@ -611,6 +611,11 @@ cellSize.addEventListener("keydown", e => {
     }
 })
 
+document.addEventListener("change", e => {
+    if (e.target instanceof HTMLSelectElement) {
+        e.target.blur();
+    }
+});
 
 startButton.addEventListener("click", e => {
     handleStartButton();
@@ -723,3 +728,4 @@ initWhiteNoise(canvas);
 // initPerlinNoise(canvas);
 
 // initPerlinNoise();
+
