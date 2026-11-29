@@ -352,12 +352,12 @@ body:has(.canvasesPerlin) .top {
 
 /* a glow around the button that cycles through the same colors */
 @keyframes rainbowGlow {
-    0%, 100% { box-shadow: 0 0 12px 1px #ff0044; }
-    17%      { box-shadow: 0 0 12px 1px #ff8800; }
-    33%      { box-shadow: 0 0 12px 1px #ffe600; }
-    50%      { box-shadow: 0 0 12px 1px #22ff55; }
-    67%      { box-shadow: 0 0 12px 1px #00e5ff; }
-    83%      { box-shadow: 0 0 12px 1px #c43bff; }
+    0%, 100% { filter: drop-shadow(0 0 6px #ff0044); }
+    17%      { filter: drop-shadow(0 0 6px #ff8800); }
+    33%      { filter: drop-shadow(0 0 6px #ffe600); }
+    50%      { filter: drop-shadow(0 0 6px #22ff55); }
+    67%      { filter: drop-shadow(0 0 6px #00e5ff); }
+    83%      { filter: drop-shadow(0 0 6px #c43bff); }
 }
 
 /* the white shine that sweeps across, like a legendary item */
@@ -382,7 +382,6 @@ body:has(.canvasesPerlin) .top {
 /* hover: everything speeds up */
 .speedButtons button[data-speed="200"]:hover {
     animation-duration: 0.9s, 0.9s;
-    filter: brightness(1.15);
 }
 
 .speedButtons button[data-speed="200"]:hover::after {
@@ -447,3 +446,39 @@ button:not([data-speed="200"]):active {
     button:not([data-speed="200"]):hover { animation: none; }
     button:not([data-speed="200"])::after { display: none; }
 }
+
+/* ---------- AT THE SPEED OF LIGHT: moving green gradient ---------- */
+
+/* 
+.speedButtons button[data-speed="50"] {
+    --glow: #2dff9a;                
+    color: #fff;
+    text-shadow:
+        -1px -1px 0 #04321f, 1px -1px 0 #04321f,
+        -1px  1px 0 #04321f, 1px  1px 0 #04321f,
+         0    2px 0 #04321f;         
+    background-image: linear-gradient(90deg,
+        #046b4a, #10c27a, #7dffb0, #d4ff6a, #7dffb0, #10c27a, #046b4a); 
+    background-size: 200% 100%;
+    animation: lightSlide 2s linear infinite;
+}
+
+@keyframes lightSlide {
+    to { background-position: 200% 0; }
+}
+
+.speedButtons button[data-speed="50"]:hover {
+    animation: lightSlide 0.8s linear infinite,
+               glowPulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .speedButtons button[data-speed="50"],
+    .speedButtons button[data-speed="50"]:hover {
+        animation: none;
+    }
+} */
+
+/* button {
+    box-shadow: none;
+} */
