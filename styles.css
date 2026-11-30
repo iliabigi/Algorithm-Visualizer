@@ -34,7 +34,7 @@
 
     --canvas-border: #3b2a1a;
     --canvas-shadow: 6px 6px 0 #1a110a;
-    --render: pixelated;
+    --render: auto;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

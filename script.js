@@ -348,7 +348,14 @@ function drawCell(canvas, row, col, color, drawLineDimension = cell) {
     const cellObject = grid[row][col];
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = color;
-    ctx.fillRect(cellObject.x, cellObject.y, drawLineDimension, drawLineDimension);
+
+    // a path is only 1 cell wide, so give it a minimum width that survives shrinking
+    let size = drawLineDimension, off = 0;
+    if (color === "orange") {
+        size = Math.max(drawLineDimension, 3);
+        off = (size - drawLineDimension) / 2;   // keep it centered on the cell
+    }
+    ctx.fillRect(cellObject.x - off, cellObject.y - off, size, size);
 }
 
 //Clear canvas used in the start button
